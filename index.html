@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DTC Sandbox</title>
+<meta name="description" content="Tasks, deadlines and course materials for DTC '26, MIHI UGM.">
+<meta name="theme-color" content="#EEE7DD" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141823" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="DTC Sandbox">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+/* DTC SANDBOX · front door (uji coba, TERPISAH dari app kelas).
+ * Ganti APP dengan link /exec dari deployment SANDBOX, dalam bentuk UGM: https://script.google.com/a/macros/mail.ugm.ac.id/s/.../exec
+ * Jangan tempel link /exec app kelas di sini: halaman ini menolaknya. */
+var APP = 'PASTE_SANDBOX_EXEC_URL_HERE';
+var LIVE_IDS = ['AKfycbx7M7QbqacMxCPAQPlLW_74IL2SDvunoiM7rN3s_qfloYpF6rPkgWFgpyrSmPMffHO0']; // deployment app kelas: dilarang di sandbox
+var SB_BAD = !/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP) ? 'unset' : LIVE_IDS.some(function (id) { return APP.indexOf(id) >= 0; }) ? 'live' : '';
+// Semua penyimpanan di perangkat memakai awalan dtcsb- supaya tidak tercampur dengan app kelas.
+var SBK = function (k) { return 'dtcsb-' + k; };
+var UA = navigator.userAgent || '', IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+var MODE = 'page';
+(function () {
+  var q = location.search, add = /[?&]add\b/.test(q), fromIcon = /[?&]app\b/.test(q), view = (q.match(/[?&]view=(\w+)/) || [])[1];
+  if (SB_BAD) { MODE = 'bad'; return; }
+  if (/[?&]push\b/.test(q)) { MODE = 'push'; return; }
+  var to = APP + '?src=home' + (view ? '&view=' + view : '');
+  var installed = (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)) || navigator.standalone === true;
+  var seen = false; try { seen = localStorage.getItem(SBK('visited')) === '1'; } catch (e) {}
+
+  // --- LOGIKA BYPASS ANDROID 1 KALI ---
+  var android = /Android/i.test(UA);
+  var authSynced = false; try { authSynced = localStorage.getItem(SBK('auth-synced')) === '1'; } catch (e) {}
+
+  // Store only a short hash of this installation's push endpoint on GitHub Pages.
+  // Safari may temporarily return no Service Worker registration during a Home Screen launch;
+  // the saved hash lets Apps Script still identify the already-subscribed device.
+  var PUSH_KEY_STORAGE = 'dtcsb-push-device-key';
+  function savedPushKey() { try { var k=localStorage.getItem(PUSH_KEY_STORAGE)||''; return /^[A-Za-z0-9_-]{12}$/.test(k)?k:''; } catch(e) { return ''; } }
+  function endpointKey(endpoint) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)).then(function(digest) {
+      var bytes=new Uint8Array(digest), raw='';
+      for(var i=0;i<bytes.length;i++)raw+=String.fromCharCode(bytes[i]);
+      return btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,12);
+    });
+  }
+  function redirectToApp(url, chooseAccount) {
+    var finish = function (dest, deviceKey) {
+      try { var u=new URL(dest); if(deviceKey)u.searchParams.set('deviceKey',deviceKey); dest=u.toString(); } catch(e) {}
+      if (chooseAccount) {
+        try { localStorage.setItem(SBK('auth-synced'), '1'); } catch (e) {}
+        location.replace('https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(dest));
+      } else location.replace(dest);
+    };
+    var fallback = function () { finish(url, savedPushKey()); };
+    try {
+      if (!navigator.serviceWorker || !window.crypto || !crypto.subtle || !window.TextEncoder) { fallback(); return; }
+      var registrations = navigator.serviceWorker.getRegistrations
+        ? navigator.serviceWorker.getRegistrations()
+        : navigator.serviceWorker.getRegistration().then(function(r){return r?[r]:[];});
+      registrations.then(function(regs) {
+        var reg=(regs||[]).filter(function(r){return r && r.pushManager;})[0];
+        if(!reg)return {hasRegistration:false,sub:null};
+        return reg.pushManager.getSubscription().then(function(sub){return {hasRegistration:true,sub:sub};});
+      }).then(function(result) {
+        if(!result || !result.sub || !result.sub.endpoint) {
+          // iOS may briefly expose the registration before getSubscription() is ready.
+          // Keep the last known endpoint fingerprint instead of erasing the server-side device match.
+          fallback();
+          return;
+        }
+        endpointKey(result.sub.endpoint).then(function(k){
+          try{localStorage.setItem(PUSH_KEY_STORAGE,k);}catch(e){}
+          finish(url,k);
+        }).catch(fallback);
+      }).catch(fallback);
+    } catch (e) { fallback(); }
+  }
+
+  if (installed || (!add && fromIcon)) {
+    // Android requires one account-selection pass; afterward, launch directly.
+    if (android && !authSynced) { redirectToApp(to, true); MODE = 'go'; return; }
+    redirectToApp(to, false); MODE = 'go'; return;
+  }
+  
+  if (!add && seen) { redirectToApp(APP + '?src=link', false); MODE = 'go'; return; }
+  try { localStorage.setItem(SBK('visited'), '1'); } catch (e) {}
+  try { history.replaceState(null, '', location.pathname + '?app'); } catch (e) {} 
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEE7DD;--ink:#1E2230;--muted:#646874;--navy:#1F2840;--navy2:#3A4766;--terra:#B4674C;--terraD:#8E4A34;--terraT:#F2DBCF;--terraInk:#6E3220;
+  --plum:#6E4F7A;--plumT:#E4D8E7;--plumInk:#4A3550;--navyT:#DDE3EE;--glass:rgba(255,255,255,.6);--line:rgba(30,34,48,.1);--onNavy:#EEEAE3}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;position:relative;overflow-x:hidden}
+body:before{content:"";position:fixed;right:-160px;top:-180px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(156,128,165,.38),rgba(156,128,165,0) 70%);pointer-events:none;z-index:0}
+body:after{content:"";position:fixed;left:-200px;bottom:-220px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(180,103,76,.22),rgba(180,103,76,0) 70%);pointer-events:none;z-index:0}
+.sbx{position:sticky;top:0;z-index:5;display:flex;justify-content:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:rgba(238,231,221,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.sbx span{display:inline-flex;align-items:center;gap:8px;background:var(--terraT);color:var(--terraInk);border-radius:999px;padding:5px 12px;font:700 11px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.1em}
+.sbx span:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--terra)}
+#pushPage,#page,#badPage{position:relative;z-index:1}
+#pushPage{display:flex;min-height:100vh;justify-content:center;padding:40px 18px env(safe-area-inset-bottom)}
+#page{display:none;min-height:100vh;justify-content:center;padding:28px 18px calc(24px + env(safe-area-inset-bottom))}
+body.page #page{display:flex}
+#badPage{display:none;min-height:100vh;justify-content:center;padding:44px 18px}body.bad #badPage{display:flex}
+main{width:100%;max-width:460px}
+.logo{width:72px;height:72px;display:block;margin-bottom:18px;filter:drop-shadow(0 14px 18px rgba(30,40,60,.25))}
+h1{font-size:30px;line-height:1.15;font-weight:600;margin:0 0 8px;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:15px;line-height:1.6;margin:0 0 22px}
+.card{background:var(--glass);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.75),0 8px 24px rgba(35,49,79,.07);border-radius:22px;padding:20px;margin:0 0 14px}
+.card h2{font-size:18px;font-weight:600;margin:0 0 4px}.card .lead{margin:0 0 16px;font-size:14px;color:var(--muted);line-height:1.55}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;border:0;background:radial-gradient(120% 90% at 30% 0%,var(--navy2),var(--navy));color:var(--onNavy);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -10px 20px rgba(0,0,0,.22),0 12px 22px -10px rgba(31,40,64,.55);font:600 16px 'Plus Jakarta Sans',system-ui,sans-serif;text-decoration:none;cursor:pointer;padding:0 18px;transition:transform .15s,box-shadow .2s}
+.btn:active{transform:scale(.98)}.btn:disabled{opacity:.6}
+.btn.green{background:radial-gradient(120% 90% at 30% 0%,var(--navy2),var(--navy))}
+.btn.ghost{background:rgba(255,255,255,.55);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:15px;min-height:50px}
+.btn:focus-visible,.skip:focus-visible,a:focus-visible{outline:2px solid var(--terra);outline-offset:3px}
+.btn[hidden],[hidden]{display:none!important}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.steps li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;font-size:15px;line-height:1.55}
+.num{width:34px;height:34px;border-radius:11px;background:var(--plumT);color:var(--plumInk);display:flex;align-items:center;justify-content:center;font-weight:700}
+.chip{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.8);box-shadow:inset 0 0 0 1px var(--line);border-radius:8px;padding:2px 8px;font-weight:600;white-space:nowrap}
+.chip svg{width:16px;height:16px}
+.small{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.done{background:var(--navyT)}
+.skip{display:block;text-align:center;color:var(--muted);font-size:14px;padding:14px 0;text-decoration:underline;text-underline-offset:3px}
+.note{font-size:13px;line-height:1.55;background:var(--plumT);color:var(--plumInk);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.note.warn{background:var(--terraT);color:var(--terraInk)}
+footer{font-size:12px;color:var(--muted);line-height:1.6;margin-top:16px}
+footer a{color:var(--terraD)}
+.pointer{position:fixed;z-index:6;left:16px;bottom:calc(76px + env(safe-area-inset-bottom));background:var(--navy);color:var(--onNavy);font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;box-shadow:0 8px 20px rgba(31,40,64,.35);animation:bob 1.4s ease-in-out infinite;white-space:nowrap}
+.pointer:after{content:"";position:absolute;left:22px;bottom:-6px;border:6px solid transparent;border-top-color:var(--navy);border-bottom:0}
+@keyframes bob{50%{transform:translateY(6px)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+main>*{animation:rise .45s cubic-bezier(.2,.9,.3,1) both}main>*:nth-child(2){animation-delay:.04s}main>*:nth-child(3){animation-delay:.08s}main>*:nth-child(n+4){animation-delay:.12s}
+@media (prefers-reduced-motion:reduce){.pointer,main>*{animation:none}}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141823;--ink:#ECE7DF;--muted:#A3A7B3;--glass:rgba(40,46,64,.62);--line:rgba(236,231,223,.12);--terraT:#4A2A20;--terraInk:#F2C9B8;--plumT:#3A2D42;--plumInk:#E2CFE8;--navyT:#26304A}
+  .card{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.3)}
+  .sbx{background:rgba(20,24,35,.72)}.btn.ghost{background:rgba(255,255,255,.06)}.chip{background:rgba(255,255,255,.08)}
+  body:before{background:radial-gradient(circle,rgba(110,79,122,.35),rgba(110,79,122,0) 70%)}
+}
+</style>
+</head>
+<body>
+<div class="sbx"><span>SANDBOX · UJI COBA · BUKAN APP KELAS</span></div>
+<div id="badPage"><main>
+  <img class="logo" src="icon-192.png" alt="" width="72" height="72">
+  <h1 id="badTitle">Sandbox belum siap</h1>
+  <p class="sub" id="badText">Link /exec sandbox belum diisi di index.html (baris var APP).</p>
+</main></div>
+<!-- Turn on notifications (opened from the app) -->
+<div id="pushPage" hidden><main>
+  <img class="logo" src="icon-192.png" alt="" width="72" height="72">
+  <h1 id="pTitle">Turn on notifications</h1>
+  <p class="sub" id="pLead">DTC will tell this device when a task is added, changed or removed, when a material is added to a task, about announcements, and before deadlines.</p>
+  <p class="note" id="pAsk">Your device will ask for permission. Tap <b>Allow</b>.</p>
+  <p class="note warn" id="pMsg" hidden></p>
+  <button type="button" class="btn green" id="pOn">Turn on notifications</button>
+  <a class="btn ghost" id="pBack" style="margin-top:10px">Not now, back to DTC</a>
+  <p class="small" id="pFoot">Only for this device. You can turn it off any time in the app (your name → Notifications) or in this device's settings.</p>
+</main></div>
+<!-- Welcome page (first visit) -->
+<div id="page"><main>
+  <img class="logo" src="icon-192.png" alt="" width="72" height="72">
+  <h1>DTC Sandbox</h1>
+  <p class="sub">Test copy of DTC Academic Room v45. Separate data, separate notifications. <b>Not for class use.</b></p>
+  <!-- Android / computer, browser can install in one tap -->
+  <section class="card" id="cInstall" hidden>
+    <h2>Install in one tap</h2>
+    <p class="lead" id="installLead">The DTC icon named <b>DTC Sandbox</b> appears on your Home Screen.</p>
+    <button type="button" class="btn green" id="install">Install DTC Sandbox</button>
+  </section>
+  <!-- Android / computer, manual -->
+  <section class="card" id="cManual" hidden>
+    <h2 id="manualTitle">Add to your Home Screen</h2>
+    <p class="lead">Once only, about 10 seconds.</p>
+    <ol class="steps" id="manualSteps"></ol>
+  </section>
+  <!-- iPhone Safari -->
+  <section class="card" id="cIos" hidden>
+    <h2>Add to your iPhone (about 15 seconds)</h2>
+    <p class="lead">Follow these steps in Safari.</p>
+    <ol class="steps">
+      <li><span class="num">1</span><span>Tap <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></span> next to the address bar, then tap <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</span>.</span></li>
+      <li><span class="num">2</span><span>Tap <b>View More</b> at the bottom right.</span></li>
+      <li><span class="num">3</span><span>Scroll down a little and tap <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Add to Home Screen</span></span></li>
+      <li><span class="num">4</span><span>Tap <b>Add</b>. Done: open DTC from its icon.</span></li>
+    </ol>
+  </section>
+  <!-- In-app browsers (WhatsApp, Instagram…) -->
+  <section class="card" id="cInApp" hidden>
+    <h2>Open in <span id="realBrowser">Safari</span> first</h2>
+    <p class="lead" id="inAppLead">WhatsApp's built-in browser cannot install apps.</p>
+    <a class="btn" id="toChrome" hidden>Open in Chrome</a>
+    <button type="button" class="btn" id="copy" hidden>Copy link</button>
+    <p class="small" id="inAppHelp"></p>
+  </section>
+  <section class="card done" id="cDone" hidden>
+  <h2>Installed ✓</h2>
+  <p class="lead" id="doneLead">Aplikasi telah dipasang. Silakan tutup browser ini, lalu buka DTC Sandbox langsung dari <span id="doneWhere">Home Screen</span> Anda.</p>
+</section>
+  <p class="note"><b>Sign in with your UGM account.</b> If the app says you can only view, tap your name at the top right and switch to your UGM account.</p>
+  <a class="skip" id="skip">Skip, open without installing →</a>
+</main></div>
+<div class="pointer" id="pointer" hidden>Start here: tap ☰ next to the address</div>
+<script>
+(function () {
+  if (MODE !== 'bad') return;
+  document.body.className = 'bad';
+  if (SB_BAD === 'live') { document.getElementById('badTitle').textContent = 'Link app kelas terdeteksi';
+    document.getElementById('badText').textContent = 'var APP berisi link /exec app kelas. Sandbox hanya boleh memakai link /exec dari deployment SANDBOX. Ganti baris itu di index.html.'; }
+})();
+</script>
+<script>
+/* Push: register the service worker */
+(function () {
+  if (MODE !== 'push') return;
+  var $ = function (id) { return document.getElementById(id); }, q = location.search;
+  var key = decodeURIComponent((q.match(/[?&]k=([^&]+)/) || [])[1] || ''), id = /[?&]lang=id\b/.test(q);
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var back = APP + '?src=home&view=dashboard';
+  $('pushPage').hidden = false; $('pBack').href = back;
+  var T = id ? {title: 'Aktifkan notifikasi', lead: 'DTC akan memberi tahu perangkat ini saat tugas ditambah, diubah atau dihapus, saat materi ditambahkan ke tugas, tentang pengumuman, dan sebelum tenggat.',
+    ask: 'Perangkat Anda akan meminta izin. Ketuk <b>Izinkan</b> / <b>Allow</b>.', on: 'Aktifkan notifikasi', back: 'Nanti saja, kembali ke DTC', foot: 'Hanya untuk perangkat ini. Bisa dimatikan kapan saja di aplikasi (nama Anda → Notifikasi) atau di pengaturan perangkat.',
+    ios: 'Di iPhone, notifikasi hanya bisa diaktifkan dari ikon DTC di Layar Utama. Pasang ikonnya dulu (lihat Panduan), buka DTC dari ikon itu, lalu coba lagi.',
+    denied: 'Notifikasi diblokir untuk DTC di perangkat ini. Buka pengaturan perangkat/browser → Notifikasi → DTC Sandbox → Izinkan, lalu coba lagi.',
+    unsupported: 'Browser ini belum mendukung notifikasi web. Gunakan Chrome, Edge atau Safari (iPhone, dari ikon di Layar Utama).', wait: 'Sebentar…', fail: 'Belum berhasil: '}
+    : {title: 'Turn on notifications', lead: '', ask: '', on: 'Turn on notifications', back: 'Not now, back to DTC', foot: '',
+    ios: 'On iPhone, notifications only work from the DTC icon on your Home Screen. Add the icon first (see the User guide), open DTC from it, then try again.',
+    denied: 'Notifications are blocked for DTC on this device. Open the device or browser settings → Notifications → Notifications → Allow, then try again.',
+    unsupported: 'This browser cannot get web notifications yet. Use Chrome, Edge, or Safari on iPhone (from the Home Screen icon).', wait: 'One moment…', fail: 'That did not work: '};
+  if (id) { document.documentElement.lang = 'id'; $('pTitle').textContent = T.title; $('pLead').textContent = T.lead; $('pAsk').innerHTML = T.ask; $('pOn').textContent = T.on; $('pBack').textContent = T.back; $('pFoot').textContent = T.foot; }
+  var say = function (t) { $('pMsg').textContent = t; $('pMsg').hidden = false; };
+  var UAx = navigator.userAgent || '', dev = (IOS ? 'iPhone' : /Android/.test(UAx) ? 'Android' : /Windows/.test(UAx) ? 'Windows' : /Mac/.test(UAx) ? 'Mac' : 'Computer') + (IOS ? '' : /Edg\//.test(UAx) ? ' · Edge' : /Chrome\//.test(UAx) ? ' · Chrome' : /Firefox\//.test(UAx) ? ' · Firefox' : '');
+  if (IOS && !standalone) { say(T.ios); $('pOn').hidden = true; $('pAsk').hidden = true; return; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || !key) { say(T.unsupported); $('pOn').hidden = true; $('pAsk').hidden = true; return; }
+  if (Notification.permission === 'denied') { say(T.denied); $('pOn').hidden = true; $('pAsk').hidden = true; return; }
+  var bytes = function (b64) { var s = b64.replace(/-/g, '+').replace(/_/g, '/'); s += '==='.slice((s.length + 3) % 4); var raw = atob(s), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; };
+  var b64u = function (str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  // This script runs in a separate IIFE from the front-door redirect code; declare the key here too.
+  var PUSH_KEY_STORAGE = 'dtcsb-push-device-key';
+  // Separate helper here because this push-page script has its own function scope.
+  var endpointKey = function (endpoint) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)).then(function(digest) {
+      var bytes=new Uint8Array(digest), raw='';
+      for(var i=0;i<bytes.length;i++)raw+=String.fromCharCode(bytes[i]);
+      return btoa(raw).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,12);
+    });
+  };
+  var same = function (a, b) { if (!a || a.byteLength !== b.length) return false; var x = new Uint8Array(a); for (var i = 0; i < b.length; i++) if (x[i] !== b[i]) return false; return true; };
+  $('pOn').onclick = function () {
+    var btn = this; btn.disabled = true; btn.textContent = T.wait; $('pMsg').hidden = true;
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error(perm === 'denied' ? 'denied' : 'not allowed');
+      return navigator.serviceWorker.register('sw.js', {scope: './'}).then(function () { return navigator.serviceWorker.ready; });
+    }).then(function (reg) {
+      var k = bytes(key);
+      return reg.pushManager.getSubscription().then(function (old) {
+        if (old && same(old.options && old.options.applicationServerKey, k)) return old;
+        return (old ? old.unsubscribe() : Promise.resolve()).then(function () { return reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: k}); });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return endpointKey(j.endpoint).then(function(deviceKey) {
+        try { localStorage.setItem(PUSH_KEY_STORAGE, deviceKey); } catch(e) {}
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = APP + '?view=dashboard&src=home&deviceKey=' + encodeURIComponent(deviceKey);
+        var subInput = document.createElement('input');
+        subInput.type = 'hidden';
+        subInput.name = 'pushsub';
+        subInput.value = b64u(JSON.stringify({endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth}));
+        var devInput = document.createElement('input');
+        devInput.type = 'hidden';
+        devInput.name = 'dev';
+        devInput.value = dev;
+        form.appendChild(subInput);
+        form.appendChild(devInput);
+        document.body.appendChild(form);
+        form.submit();
+      });
+    }).catch(function (e) {
+      btn.disabled = false; btn.textContent = T.on;
+      say(e && e.message === 'denied' ? T.denied : T.fail + (e && e.message || e));
+    });
+  };
+})();
+</script>
+<script>
+(function () {
+  if (MODE === 'go' || MODE === 'push' || MODE === 'bad') return;
+  var $ = function (id) { return document.getElementById(id); };
+  document.body.className = 'page';
+  var android = /Android/i.test(UA), edge = /Edg\//.test(UA), chromeish = /Chrome\//.test(UA);
+  var inApp = /FBAN|FBAV|Instagram|Line\/|WhatsApp|; wv\)|GSA\//i.test(UA), iosSafari = IOS && /Safari\//.test(UA) && !/CriOS|FxiOS|EdgiOS/.test(UA) && !inApp;
+  var here = location.origin + location.pathname;
+  $('skip').href = APP + '?src=link';
+  var openNow = $('openNow'); if (openNow) openNow.href = location.pathname + '?app';
+  try { var mq = matchMedia('(display-mode: standalone)'), go = function () { if (mq.matches) location.replace(APP + '?src=home'); }; if (mq.addEventListener) mq.addEventListener('change', go); else mq.addListener(go); } catch (e) {}
+  var show = function (id) { $(id).hidden = false; };
+  var steps = function (list) { var ol = $('manualSteps'); list.forEach(function (h, i) { var li = document.createElement('li'); li.innerHTML = '<span class="num">' + (i + 1) + '</span><span>' + h + '</span>'; ol.appendChild(li); }); };
+  if (IOS && !iosSafari) {
+    show('cInApp');
+    $('copy').hidden = false;
+    $('inAppLead').textContent = /CriOS|FxiOS|EdgiOS/.test(UA) ? 'On iPhone, apps can only be added to the Home Screen from Safari.' : 'WhatsApp\'s built-in browser cannot install apps.';
+    $('inAppHelp').innerHTML = 'Tap <b>Copy link</b>, open <b>Safari</b> and paste it into the address bar. Or tap <b>⋯</b> / the compass icon on this screen and choose <b>Open in Safari</b>.';
+    $('copy').onclick = function () { var b = this, ok = function () { b.textContent = 'Link copied ✓ Now open Safari'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(here).then(ok, function () { prompt('Copy this link:', here); }); else prompt('Copy this link:', here); };
+  } else if (iosSafari) {
+    show('cIos'); show('pointer');
+    setTimeout(function () { $('pointer').hidden = true; }, 12000);
+  } else if (android && inApp) {
+    show('cInApp'); $('realBrowser').textContent = 'Chrome';
+    $('toChrome').hidden = false;
+    $('toChrome').href = 'intent://' + location.host + location.pathname + '?add#Intent;scheme=https;package=com.android.chrome;end';
+    $('inAppHelp').textContent = 'If the button does nothing: tap ⋮ at the top right, then "Open in Chrome" / "Open in browser".';
+  } else {
+    var desktop = !android;
+    if (desktop) { $('installLead').textContent = 'The DTC icon named DTC Sandbox appears on your desktop and taskbar.'; $('doneWhere').textContent = 'desktop or taskbar'; }
+    var deferred = null;
+    function installed() {
+      ['cInstall', 'cManual'].forEach(function (id) { $(id).hidden = true; });
+      document.querySelectorAll('.note,.skip,.sub').forEach(function (n) { n.hidden = true; });
+      if (android) $('doneLead').textContent = 'Installed. Chrome keeps this tab open for security; return to your Home Screen and open DTC from its new icon.';
+      show('cDone'); window.scrollTo(0, 0);
+    }
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; $('cManual').hidden = true; show('cInstall'); });
+    $('install').onclick = function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.then(function (c) { if (c && c.outcome === 'accepted') installed(); deferred = null; }); };
+    window.addEventListener('appinstalled', installed);
+    setTimeout(function () {
+      if (deferred || !$('cDone').hidden) return;
+      show('cManual');
+      if (android) steps(['Tap <span class="chip">⋮</span> at the top right of Chrome.', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b> / <b>Add</b>. Done: open DTC from its icon.']);
+      else if (edge) { $('manualTitle').textContent = 'Install on your computer'; steps(['Click <span class="chip">…</span> at the top right of Edge.', 'Choose <b>Apps</b> → <b>Install this site as an app</b>.', 'Click <b>Install</b>. Done.']); }
+      else if (chromeish) { $('manualTitle').textContent = 'Install on your computer'; steps(['Click the <b>Install</b> icon at the right end of the address bar, or <span class="chip">⋮</span> → <b>Cast, save, and share</b> → <b>Install page as app</b>.', 'Click <b>Install</b>. Done.']); }
+      else { $('manualTitle').textContent = 'Save this page'; steps(['Bookmark this page (Ctrl/Cmd + D). Next time it opens the app straight away.']); }
+    }, 1500);
+  }
+})();
+</script>
+</body>
+</html>
