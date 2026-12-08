@@ -18,7 +18,7 @@
 /* DTC SANDBOX · front door (uji coba, TERPISAH dari app kelas).
  * Ganti APP dengan link /exec dari deployment SANDBOX, dalam bentuk UGM: https://script.google.com/a/macros/mail.ugm.ac.id/s/.../exec
  * Jangan tempel link /exec app kelas di sini: halaman ini menolaknya. */
-var APP = 'PASTE_SANDBOX_EXEC_URL_HERE';
+var APP = 'https://script.google.com/a/macros/mail.ugm.ac.id/s/AKfycbw-spvu5RId77aVd6519qDq1S44-S82h1jgHI_hBpyHDk_cy3EWijmdyyIV0dya3Wre/exec';
 var LIVE_IDS = ['AKfycbx7M7QbqacMxCPAQPlLW_74IL2SDvunoiM7rN3s_qfloYpF6rPkgWFgpyrSmPMffHO0']; // deployment app kelas: dilarang di sandbox
 var SB_BAD = !/^https:\/\/script\.google\.com\/.+\/exec$/.test(APP) ? 'unset' : LIVE_IDS.some(function (id) { return APP.indexOf(id) >= 0; }) ? 'live' : '';
 // Semua penyimpanan di perangkat memakai awalan dtcsb- supaya tidak tercampur dengan app kelas.
